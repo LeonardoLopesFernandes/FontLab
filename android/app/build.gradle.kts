@@ -38,6 +38,10 @@ android {
                 storePassword = keyProps["storePassword"]
                 keyAlias = keyProps["keyAlias"]
                 keyPassword = keyProps["keyPassword"]
+                val tipoLoja = keyProps["storeType"]
+                if (!tipoLoja.isNullOrEmpty()) {
+                    storeType = tipoLoja
+                }
             }
         }
     }
