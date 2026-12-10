@@ -1,6 +1,8 @@
 import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
 
 import '../data/models/font_file.dart';
 import '../data/models/font_format.dart';
@@ -9,18 +11,38 @@ class FontFileService {
   Future<List<FontFile>> pickFonts() async {
     final result = await FilePicker.platform.pickFiles(
       allowMultiple: true,
-      type: FileType.custom,
-      allowedExtensions: FontFormat.supportedExtensions,
+      type: FileType.any,
+      withData: true,
     );
     if (result == null) return const [];
 
     final files = <FontFile>[];
     for (final picked in result.files) {
-      final path = picked.path;
+      String? path = picked.path;
+      if (path == null && picked.bytes != null) {
+        path = await _materialize(picked.name, picked.bytes!);
+      }
       if (path == null) continue;
-      files.add(await inspect(path, fallbackName: picked.name));
+
+      final inspected = await inspect(path, fallbackName: picked.name);
+      final ext = picked.extension?.toLowerCase();
+      if (inspected.format == null &&
+          !FontFormat.supportedExtensions.contains(ext)) {
+        continue;
+      }
+      files.add(inspected);
     }
     return files;
+  }
+
+  Future<String> _materialize(String name, List<int> bytes) async {
+    final directory = Directory(
+      p.join((await getTemporaryDirectory()).path, 'fontlab_picked'),
+    );
+    await directory.create(recursive: true);
+    final file = File(p.join(directory.path, name));
+    await file.writeAsBytes(bytes, flush: true);
+    return file.path;
   }
 
   Future<FontFile> inspect(String path, {String? fallbackName}) async {

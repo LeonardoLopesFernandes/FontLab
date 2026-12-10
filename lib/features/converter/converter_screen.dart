@@ -49,7 +49,7 @@ class ConverterScreen extends StatelessWidget {
         const SizedBox(height: 20),
         _PickerCard(
           picking: converter.picking,
-          onTap: converter.picking ? null : converter.pick,
+          onTap: converter.picking ? null : () => _pick(context),
         ),
         if (converter.error != null) ...[
           const SizedBox(height: 12),
@@ -163,6 +163,19 @@ class ConverterScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _pick(BuildContext context) async {
+    final converter = context.read<ConverterController>();
+    final messenger = ScaffoldMessenger.of(context);
+    await converter.pick();
+    if (converter.error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(converter.error!)));
+    } else if (converter.files.isEmpty) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Nenhuma fonte válida foi selecionada.')),
+      );
+    }
   }
 
   Future<void> _convert(BuildContext context) async {
