@@ -62,6 +62,28 @@ Dependências nativas (via plugins oficiais/comunidade, apenas para I/O e UI):
 
 Nenhum plugin é usado para conversão de fontes.
 
+## Motor de conversão (Etapa 6 — em andamento)
+
+Implementado em Dart puro, sem bibliotecas nativas para processamento:
+
+- Parser/serializador SFNT (TTF/OTF): lê e reconstrói tabelas, recalcula checksums e
+  `checkSumAdjustment`.
+- WOFF1 real: decodifica (zlib) para TTF/OTF e codifica TTF/OTF para WOFF preservando tabelas.
+- Validação: assinatura, limites, tabelas obrigatórias, glifos, `unitsPerEm` e contornos.
+- Self-check: `dart --packages=.dart_tool/package_config.json tool/engine_check.dart`
+  (validado com Roboto/Cupertino TTF e MaterialIcons OTF).
+
+Capacidade atual (real):
+
+- TTF → WOFF ✅
+- OTF → WOFF ✅
+- WOFF → TTF (quando o conteúdo é TrueType) ✅
+- WOFF → OTF (quando o conteúdo é CFF) ✅
+- TTF ↔ OTF (cross-outline glyf ↔ CFF) ⛔ pendente
+- WOFF2 (Brotli + transformações) ⛔ pendente
+
+Combinações pendentes **não são simuladas**: o motor retorna explicitamente “não suportado”.
+
 ## Limitações técnicas conhecidas (motor de conversão)
 
 A conversão 100% Dart é o maior desafio do projeto:
