@@ -33,6 +33,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.1.2"
+  brotli_fast:
+    dependency: "direct main"
+    description:
+      name: brotli_fast
+      sha256: "1acc8f2170c4582bd7dc475f2ff5a19971866915e26e5bb2f1318833897dd8fc"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   characters:
     dependency: transitive
     description:
@@ -550,5 +558,5 @@ packages:
     source: hosted
     version: "3.1.4"
 sdks:
-  dart: ">=3.13.0 <4.0.0"
+  dart: ">=3.13.5 <4.0.0"
   flutter: ">=3.44.0"

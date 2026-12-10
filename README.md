@@ -52,7 +52,7 @@ lib/
 ## Tecnologia
 
 - Flutter 3.x / Dart 3.9+.
-- Pacotes: `provider`, `file_picker`, `path_provider`, `path`, `shared_preferences`, `intl`.
+- Pacotes: `provider`, `file_picker`, `path_provider`, `path`, `shared_preferences`, `intl`, `brotli_fast`.
 
 Dependências nativas (via plugins oficiais/comunidade, apenas para I/O e UI):
 
@@ -69,6 +69,9 @@ Implementado em Dart puro, sem bibliotecas nativas para processamento:
 - Parser/serializador SFNT (TTF/OTF): lê e reconstrói tabelas, recalcula checksums e
   `checkSumAdjustment`.
 - WOFF1 real: decodifica (zlib) para TTF/OTF e codifica TTF/OTF para WOFF preservando tabelas.
+- TTF → OTF real: converte contornos TrueType (quadráticos) para CFF (cúbicos),
+  reconstrói `CFF `, `hmtx`/`maxp` e remove hinting/variáveis com aviso explícito.
+- WOFF2 real: codifica TTF/OTF com Brotli e transformação nula de `glyf`/`loca`.
 - Validação: assinatura, limites, tabelas obrigatórias, glifos, `unitsPerEm` e contornos.
 - Self-check: `dart --packages=.dart_tool/package_config.json tool/engine_check.dart`
   (validado com Roboto/Cupertino TTF e MaterialIcons OTF).
@@ -79,8 +82,10 @@ Capacidade atual (real):
 - OTF → WOFF ✅
 - WOFF → TTF (quando o conteúdo é TrueType) ✅
 - WOFF → OTF (quando o conteúdo é CFF) ✅
-- TTF ↔ OTF (cross-outline glyf ↔ CFF) ⛔ pendente
-- WOFF2 (Brotli + transformações) ⛔ pendente
+- TTF → OTF (CFF real; hinting e variações removidos) ✅
+- TTF/OTF → WOFF2 (Brotli, transformação nula) ✅
+- OTF (CFF) → TTF ⛔ pendente
+- Leitura de WOFF2 ⛔ pendente
 
 Combinações pendentes **não são simuladas**: o motor retorna explicitamente “não suportado”.
 
@@ -88,10 +93,10 @@ Combinações pendentes **não são simuladas**: o motor retorna explicitamente 
 
 A conversão 100% Dart é o maior desafio do projeto:
 
-- **WOFF2** exige descompressão **Brotli** e as transformações específicas do formato.
-  Não há implementação pronta no SDK; será necessário portar/implementar em Dart.
-- **TTF ↔ OTF** exige conversão real de contornos (quadrático ↔ cúbico/CFF) e
-  reconstrução de tabelas; não é renomear extensão.
+- **Leitura de WOFF2** exige descompressão **Brotli** e reverter as transformações do
+  formato; a escrita já funciona com Brotli e transformação nula.
+- **OTF (CFF) → TTF** exige reinterpretar contornos cúbicos como quadráticos; o
+  caminho inverso (TTF → CFF) já é real.
 - Métricas, kerning, `cmap` e metadados precisam ser preservados e validados.
 
 Essas limitações serão tratadas nas etapas 6–10 e documentadas conforme forem

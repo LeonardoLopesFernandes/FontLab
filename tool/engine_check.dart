@@ -104,11 +104,28 @@ void _checkFont(File file) {
     from: from,
     to: from == FontFormat.ttf ? FontFormat.otf : FontFormat.ttf,
   );
-  _expect(
-    cross.status == ConversionStatus.unsupported,
-    'cross-outline (${from == FontFormat.ttf ? "TTF→OTF" : "OTF→TTF"}) '
-    'reportado como não suportado (sem simulação)',
-  );
+  if (from == FontFormat.ttf) {
+    _expect(
+      cross.status == ConversionStatus.success && cross.bytes != null,
+      'cross-outline TTF→OTF conclui',
+    );
+    if (cross.bytes != null) {
+      final cffFont = SfntFont.parse(cross.bytes!);
+      _expect(
+        cffFont.isCff && cffFont.validate().isValid,
+        'cross-outline TTF→OTF gera CFF válido',
+      );
+      _expect(
+        cffFont.numGlyphs == font.numGlyphs,
+        'cross-outline TTF→OTF preserva a contagem de glifos',
+      );
+    }
+  } else {
+    _expect(
+      cross.status == ConversionStatus.unsupported,
+      'cross-outline OTF→TTF reportado como não suportado (sem simulação)',
+    );
+  }
 }
 
 Map<String, Uint8List> serializedTables(SfntFont font) =>

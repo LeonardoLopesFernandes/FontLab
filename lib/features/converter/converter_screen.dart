@@ -453,8 +453,9 @@ class _CapabilityNotice extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'TTF/OTF → WOFF e WOFF → TTF/OTF (conforme o conteúdo). '
-                  'TTF↔OTF por contornos e WOFF2 ainda não estão implementados '
-                  'e são reportados como não suportados — nada é simulado.',
+                  'TTF → OTF (CFF real) e TTF/OTF → WOFF2 (Brotli real) '
+                  'também funcionam. OTF (CFF) → TTF e a leitura de WOFF2 '
+                  'são reportados como não suportados — nada é simulado.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: palette.textSecondary,
                     height: 1.4,

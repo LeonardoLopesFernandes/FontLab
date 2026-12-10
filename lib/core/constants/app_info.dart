@@ -2,7 +2,7 @@ class AppInfo {
   const AppInfo._();
 
   static const String name = 'FontLab';
-  static const String version = '1.0.3';
+  static const String version = '1.0.4';
   static const String tagline = 'Seu laboratório tipográfico';
   static const String description =
       'Conversor e gerenciador de fontes tipográficas, com processamento '

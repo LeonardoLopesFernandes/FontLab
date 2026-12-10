@@ -2,14 +2,18 @@ import 'dart:typed_data';
 
 import '../../data/models/font_format.dart';
 import '../binary/engine_binary_exception.dart';
+import '../cff/cff_builder.dart';
 import '../sfnt/sfnt_font.dart';
 import '../woff/woff_codec.dart';
+import '../woff2/woff2_codec.dart';
 import 'conversion_result.dart';
 
 class FontConversionEngine {
   const FontConversionEngine();
 
   static const WoffCodec _woff = WoffCodec();
+  static const Woff2Codec _woff2 = Woff2Codec();
+  static const CffConverter _cff = CffConverter();
 
   ConversionResult convert(
     Uint8List input, {
@@ -21,10 +25,11 @@ class FontConversionEngine {
     if (input.isEmpty) {
       return ConversionResult.invalid('Arquivo vazio.');
     }
-    if (from == FontFormat.woff2 || to == FontFormat.woff2) {
+    if (from == FontFormat.woff2) {
       return ConversionResult.unsupported(
-        'WOFF2 exige descompressão Brotli e as transformações do formato. '
-        'Ainda não implementado em Dart; nenhuma conversão foi simulada.',
+        'A leitura de WOFF2 exige descompressão Brotli e as transformações '
+        'do formato. Ainda não implementado em Dart; nenhuma conversão foi '
+        'simulada.',
       );
     }
 
@@ -91,24 +96,72 @@ class FontConversionEngine {
             warnings: warnings,
           );
         case FontFormat.otf:
-          if (!font.isCff) {
-            return ConversionResult.unsupported(
-              'Conversão TrueType→CFF exige reinterpretar os contornos. '
-              'Ainda não implementado; nada foi simulado.',
+          if (font.isCff) {
+            final bytes = font.withFlavor(sfntFlavorCff).serialize();
+            return ConversionResult.success(
+              bytes: bytes,
+              target: to,
+              source: sourceSummary,
+              output: sourceSummary,
               warnings: warnings,
             );
           }
-          final bytes = font.withFlavor(sfntFlavorCff).serialize();
+          if (!font.isTrueType) {
+            return ConversionResult.unsupported(
+              'A fonte não contém contornos TrueType nem CFF reconhecíveis.',
+              warnings: warnings,
+            );
+          }
+          warnings.add(
+            'As instruções de hinting TrueType foram descartadas na '
+            'conversão para CFF.',
+          );
+          if (const [
+            'fvar',
+            'avar',
+            'gvar',
+            'cvar',
+            'HVAR',
+            'VVAR',
+            'MVAR',
+            'STAT',
+          ].any(font.tables.containsKey)) {
+            warnings.add(
+              'As tabelas de variação foram removidas; a fonte CFF '
+              'representa a instância padrão.',
+            );
+          }
+          final converted = _cff.convert(font);
+          final convertedValidation = converted.validate();
+          if (!convertedValidation.isValid) {
+            return ConversionResult.invalid(
+              'A fonte CFF gerada é inválida: '
+              '${convertedValidation.errors.join(' ')}',
+              warnings: warnings,
+            );
+          }
+          final otfBytes = converted.serialize();
+          final reparsed = SfntFont.parse(otfBytes);
+          return ConversionResult.success(
+            bytes: otfBytes,
+            target: to,
+            source: sourceSummary,
+            output: FontSummary.fromFont(reparsed),
+            warnings: warnings,
+          );
+        case FontFormat.woff2:
+          if (font.tables.containsKey('DSIG')) {
+            warnings.add(
+              'A tabela DSIG foi removida porque fica inválida após a '
+              'recompactação.',
+            );
+          }
+          final bytes = _woff2.encode(font);
           return ConversionResult.success(
             bytes: bytes,
             target: to,
             source: sourceSummary,
             output: sourceSummary,
-            warnings: warnings,
-          );
-        case FontFormat.woff2:
-          return ConversionResult.unsupported(
-            'WOFF2 ainda não implementado em Dart.',
             warnings: warnings,
           );
       }
