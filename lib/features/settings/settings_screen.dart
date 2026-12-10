@@ -57,7 +57,7 @@ class SettingsScreen extends StatelessWidget {
                   segments: const [
                     ButtonSegment(value: ThemeMode.system, label: Text('Auto')),
                     ButtonSegment(value: ThemeMode.light, label: Text('Claro')),
-                    ButtonSegment(value: ThemeMode.dark, label: Text('Escuro')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('AMOLED')),
                   ],
                   selected: {theme.mode},
                   onSelectionChanged: (selection) =>

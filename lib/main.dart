@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'app.dart';
+import 'state/conversion_controller.dart';
 import 'state/converter_controller.dart';
 import 'state/destination_controller.dart';
 import 'state/library_controller.dart';
@@ -24,6 +25,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider<ConverterController>(
           create: (_) => ConverterController(),
+        ),
+        ChangeNotifierProvider<ConversionController>(
+          create: (_) => ConversionController(),
         ),
         ChangeNotifierProvider<DestinationController>(
           create: (_) => DestinationController()..load(),

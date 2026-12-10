@@ -103,9 +103,7 @@ class WoffCodec {
     var totalLength = _woffHeaderSize + count * _woffDirectoryEntrySize;
     for (final tag in tags) {
       final data = canonical.tables[tag]!;
-      final compressed = Uint8List.fromList(
-        ZLibCodec(level: 9).encode(data),
-      );
+      final compressed = Uint8List.fromList(ZLibCodec(level: 9).encode(data));
       final useCompressed = compressed.length < data.length;
       final stored = useCompressed ? compressed : data;
       final offset = totalLength;

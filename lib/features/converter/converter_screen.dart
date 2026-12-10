@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../data/models/font_format.dart';
+import '../../engine/conversion/conversion_result.dart';
+import '../../services/conversion_service.dart';
+import '../../state/conversion_controller.dart';
 import '../../state/converter_controller.dart';
 import '../../state/destination_controller.dart';
+import '../../state/library_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/font_file_tile.dart';
@@ -18,8 +23,12 @@ class ConverterScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final palette = context.palette;
     final converter = context.watch<ConverterController>();
+    final conversion = context.watch<ConversionController>();
     final destination = context.watch<DestinationController>();
     final files = converter.files;
+    final hasValid = files.any(
+      (file) => file.format != null && !file.isInvalid,
+    );
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 130),
@@ -32,7 +41,7 @@ class ConverterScreen extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Selecione arquivos e confira a validação real do formato.',
+          'Selecione arquivos, escolha o formato e converta de verdade.',
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
@@ -77,7 +86,75 @@ class ConverterScreen extends StatelessWidget {
             ),
           ),
         const SizedBox(height: 22),
-        const _EngineNotice(),
+        const SectionHeader(title: 'Formato de saída'),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final format in FontFormat.values)
+              ChoiceChip(
+                label: Text(format.label),
+                selected: conversion.target == format,
+                onSelected: conversion.converting
+                    ? null
+                    : (_) => conversion.setTarget(format),
+              ),
+          ],
+        ),
+        const SizedBox(height: 18),
+        FilledButton.icon(
+          onPressed: (!hasValid || conversion.converting)
+              ? null
+              : () => _convert(context),
+          icon: conversion.converting
+              ? const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.swap_horiz_rounded),
+          label: Text(
+            conversion.converting
+                ? 'Convertendo...'
+                : 'Converter para ${conversion.target.label}',
+          ),
+        ),
+        if (conversion.converting) ...[
+          const SizedBox(height: 14),
+          _ConversionProgress(
+            progress: conversion.progress,
+            currentFile: conversion.currentFile,
+            completed: conversion.completed,
+            total: conversion.total,
+          ),
+        ],
+        if (conversion.outcomes.isNotEmpty) ...[
+          const SizedBox(height: 26),
+          SectionHeader(
+            title: 'Resultados',
+            trailing: TextButton(
+              onPressed: conversion.converting
+                  ? null
+                  : conversion.clearOutcomes,
+              child: const Text('Limpar'),
+            ),
+          ),
+          if (conversion.summary != null) ...[
+            Text(
+              conversion.summary!,
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: palette.textSecondary),
+            ),
+            const SizedBox(height: 10),
+          ],
+          for (final outcome in conversion.outcomes) ...[
+            _OutcomeTile(outcome: outcome),
+            const SizedBox(height: 10),
+          ],
+        ],
+        const SizedBox(height: 22),
+        const _CapabilityNotice(),
         const SizedBox(height: 14),
         _DestinationCard(
           path: destination.path,
@@ -85,6 +162,132 @@ class ConverterScreen extends StatelessWidget {
           onChange: () => onNavigate(3),
         ),
       ],
+    );
+  }
+
+  Future<void> _convert(BuildContext context) async {
+    final conversion = context.read<ConversionController>();
+    final converter = context.read<ConverterController>();
+    final destination = context.read<DestinationController>();
+    final library = context.read<LibraryController>();
+    final messenger = ScaffoldMessenger.of(context);
+
+    final destinationPath = destination.path;
+    if (destinationPath == null) {
+      messenger.showSnackBar(
+        const SnackBar(
+          content: Text('Configure a pasta de destino nos Ajustes.'),
+        ),
+      );
+      return;
+    }
+
+    await conversion.convertAll(
+      files: converter.files,
+      destinationDir: destinationPath,
+      library: library,
+    );
+
+    final summary = conversion.summary;
+    if (summary != null) {
+      messenger.showSnackBar(SnackBar(content: Text(summary)));
+    }
+  }
+}
+
+class _ConversionProgress extends StatelessWidget {
+  final double progress;
+  final String? currentFile;
+  final int completed;
+  final int total;
+
+  const _ConversionProgress({
+    required this.progress,
+    required this.currentFile,
+    required this.completed,
+    required this.total,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final percent = (progress * 100).round();
+    return GlassCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SizedBox(
+                width: 42,
+                height: 42,
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    SizedBox(
+                      width: 42,
+                      height: 42,
+                      child: CircularProgressIndicator(
+                        value: progress,
+                        strokeWidth: 3,
+                        color: palette.accent,
+                        backgroundColor: palette.accent.withValues(alpha: 0.15),
+                      ),
+                    ),
+                    Text(
+                      '$percent%',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: palette.textPrimary,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Convertendo fontes',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      currentFile ?? 'Preparando...',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: palette.textTertiary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                '$completed/$total',
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: palette.textSecondary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: progress,
+              minHeight: 6,
+              color: palette.accent,
+              backgroundColor: palette.accent.withValues(alpha: 0.15),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -149,8 +352,70 @@ class _PickerCard extends StatelessWidget {
   }
 }
 
-class _EngineNotice extends StatelessWidget {
-  const _EngineNotice();
+class _OutcomeTile extends StatelessWidget {
+  final FileConversionOutcome outcome;
+
+  const _OutcomeTile({required this.outcome});
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = context.palette;
+    final (icon, color) = switch (outcome.status) {
+      ConversionStatus.success => (Icons.check_circle_rounded, palette.success),
+      ConversionStatus.unsupported => (Icons.science_outlined, palette.warning),
+      ConversionStatus.invalid => (Icons.error_outline_rounded, palette.danger),
+    };
+
+    return GlassCard(
+      radius: 18,
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, color: color, size: 22),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  outcome.file.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(color: palette.textPrimary),
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  outcome.message,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: palette.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                if (outcome.outputPath != null) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    outcome.outputPath!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CapabilityNotice extends StatelessWidget {
+  const _CapabilityNotice();
 
   @override
   Widget build(BuildContext context) {
@@ -160,23 +425,23 @@ class _EngineNotice extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.science_outlined, color: palette.warning, size: 22),
+          Icon(Icons.info_outline_rounded, color: palette.accent, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Motor de conversão',
+                  'O que converte de verdade hoje',
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(color: palette.textPrimary),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'A conversão real será habilitada numa próxima atualização. '
-                  'Nenhum arquivo é alterado ou simulado enquanto o motor não '
-                  'estiver validado.',
+                  'TTF/OTF → WOFF e WOFF → TTF/OTF (conforme o conteúdo). '
+                  'TTF↔OTF por contornos e WOFF2 ainda não estão implementados '
+                  'e são reportados como não suportados — nada é simulado.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: palette.textSecondary,
                     height: 1.4,
