@@ -1,0 +1,111 @@
+name: Build Android APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: 'gradle'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.35.7'
+          channel: 'stable'
+          cache: true
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Verificar secrets de assinatura
+        run: |
+          if [ -z "${{ secrets.KEYSTORE_BASE64 }}" ] || [ -z "${{ secrets.KEY_STORE_PASSWORD }}" ] || [ -z "${{ secrets.KEY_PASSWORD }}" ] || [ -z "${{ secrets.KEY_ALIAS }}" ]; then
+            echo "::error::Adicione os secrets KEYSTORE_BASE64, KEY_STORE_PASSWORD, KEY_PASSWORD e KEY_ALIAS. Sem uma keystore fixa o APK nao instala por cima das versoes seguintes."
+            exit 1
+          fi
+
+      - name: Decodificar keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android/upload-keystore.jks
+          printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=%s\nstoreFile=upload-keystore.jks\n' \
+            "${{ secrets.KEY_STORE_PASSWORD }}" "${{ secrets.KEY_PASSWORD }}" "${{ secrets.KEY_ALIAS }}" \
+            > android/key.properties
+
+      - name: Build release APK (arm64-v8a)
+        run: |
+          for tentativa in 1 2 3 4; do
+            echo "Tentativa $tentativa de 4..."
+            if flutter build apk --release --target-platform android-arm64 --split-per-abi; then
+              exit 0
+            fi
+            if [ "$tentativa" -lt 4 ]; then
+              espera=$((tentativa * 45))
+              echo "Build falhou; aguardando ${espera}s antes de tentar novamente..."
+              sleep "$espera"
+            fi
+          done
+          exit 1
+
+      - name: Preparar APK
+        run: |
+          versao=$(sed -n 's/^version:[[:space:]]*\([^+]*\).*/\1/p' pubspec.yaml)
+          mv build/app/outputs/flutter-apk/app-arm64-v8a-release.apk "FontLab_v${versao}.apk"
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FontLab-apk
+          path: FontLab_v*.apk
+          if-no-files-found: error
+
+      - name: Notas da release
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          git fetch --tags --force
+          atual="${GITHUB_REF#refs/tags/}"
+          anterior=$(git tag --sort=-v:refname | grep '^v' | sed -n 2p)
+          {
+            echo "FontLab $atual";
+            echo '';
+            echo 'O que mudou:';
+            echo '';
+            if [ -n "$anterior" ]; then
+              git log "$anterior..$atual" --pretty=format:'- %s'
+              echo '';
+              echo '';
+              echo "**Full Changelog**: $anterior...$atual";
+            else
+              git log -10 --pretty=format:'- %s';
+            fi
+          } > /tmp/notas.txt
+          cat /tmp/notas.txt
+
+      - name: Criar release com APK
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: FontLab_v*.apk
+          body_path: /tmp/notas.txt
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
