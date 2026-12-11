@@ -57,6 +57,8 @@ jobs:
           fi
           "$flutter_root/bin/dart" --packages=.dart_tool/package_config.json \
             tool/engine_check.dart "${fonts[@]}"
+          "$flutter_root/bin/dart" --packages=.dart_tool/package_config.json \
+            tool/online_check.dart
 
   build:
     name: Build APK

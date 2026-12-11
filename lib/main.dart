@@ -6,6 +6,7 @@ import 'state/conversion_controller.dart';
 import 'state/converter_controller.dart';
 import 'state/destination_controller.dart';
 import 'state/library_controller.dart';
+import 'state/online_settings_controller.dart';
 import 'theme/theme_controller.dart';
 
 Future<void> main() async {
@@ -13,8 +14,13 @@ Future<void> main() async {
 
   final themeController = ThemeController();
   final libraryController = LibraryController();
+  final onlineSettingsController = OnlineSettingsController();
 
-  await Future.wait([themeController.load(), libraryController.load()]);
+  await Future.wait([
+    themeController.load(),
+    libraryController.load(),
+    onlineSettingsController.load(),
+  ]);
 
   runApp(
     MultiProvider(
@@ -31,6 +37,9 @@ Future<void> main() async {
         ),
         ChangeNotifierProvider<DestinationController>(
           create: (_) => DestinationController()..load(),
+        ),
+        ChangeNotifierProvider<OnlineSettingsController>.value(
+          value: onlineSettingsController,
         ),
       ],
       child: const FontLabApp(),

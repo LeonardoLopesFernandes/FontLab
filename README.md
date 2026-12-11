@@ -1,7 +1,7 @@
 # FontLab
 
 Conversor e gerenciador de fontes tipográficas para Android, feito em Flutter/Dart, com
-processamento local e offline.
+processamento local e offline e fallback online opcional.
 
 ## Status do desenvolvimento
 
@@ -23,6 +23,8 @@ processamento local e offline.
 - Tema claro/escuro/automático (persistido).
 - Pasta de destino configurável, com valor padrão `FontLab/Converted Fonts`.
 - Histórico persistido das conversões concluídas.
+- Fallback online **opcional** via fontconverter.org para formatos que o motor local não
+  suporta (ex.: leitura de WOFF2 e CFF2), com consentimento explícito e limite de 15 MB.
 
 ## Identidade visual
 
@@ -43,9 +45,11 @@ lib/
     home/             Dashboard
     converter/        Seleção e validação de arquivos
     library/          Histórico
-    settings/         Tema, armazenamento, dados, sobre
-  services/           StorageService, FontFileService
-  state/              Theme, Converter, Library, Destination controllers
+    settings/         Tema, armazenamento, conversão online, dados, sobre
+  services/           StorageService, FontFileService, ConversionService,
+                      FontConverterOnlineService
+  state/              Theme, Converter, Library, Destination, OnlineSettings
+                      controllers
   theme/              AppPalette (ThemeExtension), AppTheme, ThemeController
   widgets/            AppBackground, GlassCard, EmptyState, FontFileTile, etc.
 ```
@@ -88,12 +92,22 @@ Capacidade atual (real):
 - TTF → OTF (CFF real; hinting e variações removidos) ✅
 - OTF (CFF) → TTF (cúbicas aproximadas por quadráticas; hinting CFF removido) ✅
 - TTF/OTF → WOFF2 (Brotli, transformação nula) ✅
-- CFF2 variável → TTF ⛔ pendente
-- Leitura de WOFF2 ⛔ pendente
+- CFF2 variável → TTF: ⛔ local; ✅ fallback online
+- Leitura de WOFF2: ⛔ local; ✅ fallback online
 
 Combinações pendentes **não são simuladas**: o motor retorna explicitamente “não suportado”.
 
-## Limitações técnicas conhecidas (motor de conversão)
+## Fallback online (opcional)
+
+- Ativado em **Ajustes → Conversão → Fallback online**; desativado por padrão.
+- O motor local é sempre tentado primeiro. A fonte só é enviada ao fontconverter.org
+  quando a conversão local não é concluída.
+- Requer internet e aceita arquivos de até 15 MB. O site aplica a própria política de
+  privacidade; não use para fontes confidenciais.
+- Implementação testada por `tool/online_check.dart` (servidor local, sem rede externa);
+  `tool/online_live_check.dart` faz um teste manual contra o site.
+
+## Limitações técnicas conhecidas (motor local)
 
 A conversão 100% Dart é o maior desafio do projeto:
 
@@ -111,8 +125,9 @@ simulados.
 ## Releases, assinatura e atualização
 
 - Cada versão é publicada por **tag** `vX.Y.Z`; o CI gera `FontLab_v<versao>.apk` e anexa ao Release.
-- O CI valida `dart analyze` e `tool/engine_check.dart` em pushes na `main`, pull requests,
-  tags e execução manual; o build do APK só roda em tags/manual e depende dessa validação.
+- O CI valida `dart analyze`, `tool/engine_check.dart` e `tool/online_check.dart` em pushes
+  na `main`, pull requests, tags e execução manual; o build do APK só roda em tags/manual e
+  depende dessa validação.
 - Para instalar por cima da versão anterior, todas as builds usam a **mesma keystore** e o
   `versionCode` deve sempre aumentar em `pubspec.yaml` (ex.: `version: 1.0.1+2`).
 - Secrets obrigatórios no repositório: `KEYSTORE_BASE64`, `KEY_STORE_PASSWORD`,
@@ -131,4 +146,18 @@ flutter pub get
 flutter analyze
 flutter test
 flutter run
+```
+
+Checks sem Flutter (rodam no CI):
+
+```bash
+dart --packages=.dart_tool/package_config.json tool/engine_check.dart
+dart --packages=.dart_tool/package_config.json tool/online_check.dart
+```
+
+Teste manual contra o site (envia uma fonte real; use com consciência):
+
+```bash
+dart --packages=.dart_tool/package_config.json tool/online_live_check.dart \
+  caminho/para/fonte.woff2 ttf
 ```

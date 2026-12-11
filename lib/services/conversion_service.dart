@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 
@@ -6,6 +7,7 @@ import '../data/models/font_file.dart';
 import '../data/models/font_format.dart';
 import '../engine/conversion/conversion_result.dart';
 import '../engine/conversion/font_conversion_engine.dart';
+import 'fontconverter_online_service.dart';
 
 class FileConversionOutcome {
   final FontFile file;
@@ -13,6 +15,7 @@ class FileConversionOutcome {
   final String message;
   final FontFormat? target;
   final String? outputPath;
+  final bool usedOnline;
 
   const FileConversionOutcome({
     required this.file,
@@ -20,20 +23,24 @@ class FileConversionOutcome {
     required this.message,
     this.target,
     this.outputPath,
+    this.usedOnline = false,
   });
 
   bool get isSuccess => status == ConversionStatus.success;
 }
 
 class ConversionService {
-  const ConversionService();
+  ConversionService({FontConverterOnlineService? online})
+    : _online = online ?? FontConverterOnlineService();
 
   static const FontConversionEngine _engine = FontConversionEngine();
+  final FontConverterOnlineService _online;
 
   Future<FileConversionOutcome> convert({
     required FontFile file,
     required FontFormat target,
     required String destinationDir,
+    bool allowOnline = false,
   }) async {
     final source = file.format;
     if (source == null) {
@@ -46,36 +53,52 @@ class ConversionService {
 
     try {
       final input = await File(file.path).readAsBytes();
-      final result = _engine.convert(input, from: source, to: target);
+      final local = _engine.convert(input, from: source, to: target);
 
-      if (!result.isSuccess || result.bytes == null) {
+      if (local.isSuccess && local.bytes != null) {
+        return await _write(
+          file: file,
+          target: target,
+          destinationDir: destinationDir,
+          bytes: local.bytes!,
+          message: local.message,
+        );
+      }
+
+      if (!allowOnline) {
+        final hint = _onlineHint(local);
         return FileConversionOutcome(
           file: file,
-          status: result.status,
-          message: result.message,
+          status: local.status,
+          message: hint == null ? local.message : '${local.message} $hint',
           target: target,
         );
       }
 
-      final directory = Directory(destinationDir);
-      if (!await directory.exists()) {
-        await directory.create(recursive: true);
+      try {
+        final online = await _online.convert(
+          bytes: input,
+          fileName: file.name,
+          target: target,
+        );
+        return await _write(
+          file: file,
+          target: target,
+          destinationDir: destinationDir,
+          bytes: online.bytes,
+          message:
+              'Convertido online pelo fontconverter.org. A fonte foi enviada '
+              'ao serviço online porque a conversão local não foi concluída.',
+          usedOnline: true,
+        );
+      } on OnlineConversionException catch (error) {
+        return FileConversionOutcome(
+          file: file,
+          status: local.status,
+          message: '${local.message} Fallback online: ${error.message}',
+          target: target,
+        );
       }
-
-      final outputPath = await _uniquePath(
-        directory.path,
-        _baseName(file.name),
-        target.ext,
-      );
-      await File(outputPath).writeAsBytes(result.bytes!, flush: true);
-
-      return FileConversionOutcome(
-        file: file,
-        status: ConversionStatus.success,
-        message: result.message,
-        target: target,
-        outputPath: outputPath,
-      );
     } catch (error) {
       return FileConversionOutcome(
         file: file,
@@ -84,6 +107,48 @@ class ConversionService {
         target: target,
       );
     }
+  }
+
+  Future<FileConversionOutcome> _write({
+    required FontFile file,
+    required FontFormat target,
+    required String destinationDir,
+    required Uint8List bytes,
+    required String message,
+    bool usedOnline = false,
+  }) async {
+    final directory = Directory(destinationDir);
+    if (!await directory.exists()) {
+      await directory.create(recursive: true);
+    }
+
+    final outputPath = await _uniquePath(
+      directory.path,
+      _baseName(file.name),
+      target.ext,
+    );
+    await File(outputPath).writeAsBytes(bytes, flush: true);
+
+    return FileConversionOutcome(
+      file: file,
+      status: ConversionStatus.success,
+      message: message,
+      target: target,
+      outputPath: outputPath,
+      usedOnline: usedOnline,
+    );
+  }
+
+  String? _onlineHint(ConversionResult local) {
+    final message = local.message.toLowerCase();
+    final couldHelp =
+        local.status == ConversionStatus.unsupported ||
+        message.contains('woff2') ||
+        message.contains('cff2') ||
+        message.contains('seac');
+    if (!couldHelp) return null;
+    return 'Ative "Fallback online" nos Ajustes para tentar pelo '
+        'fontconverter.org.';
   }
 
   String _baseName(String name) {

@@ -10,7 +10,7 @@ import 'library_controller.dart';
 
 class ConversionController extends ChangeNotifier {
   ConversionController({ConversionService? service})
-    : _service = service ?? const ConversionService();
+    : _service = service ?? ConversionService();
 
   final ConversionService _service;
 
@@ -42,6 +42,8 @@ class ConversionController extends ChangeNotifier {
     required List<FontFile> files,
     required String destinationDir,
     required LibraryController library,
+    bool allowOnline = false,
+    Future<bool> Function()? requestOnlineConsent,
   }) async {
     if (_converting) return;
 
@@ -59,15 +61,37 @@ class ConversionController extends ChangeNotifier {
     _total = inputs.length;
     notifyListeners();
 
+    var onlineAllowed = allowOnline;
+    var onlineAsked = allowOnline;
+
     for (var i = 0; i < inputs.length; i++) {
       final file = inputs[i];
       _currentFile = file.name;
       notifyListeners();
-      final outcome = await _service.convert(
+      var outcome = await _service.convert(
         file: file,
         target: _target,
         destinationDir: destinationDir,
+        allowOnline: onlineAllowed,
       );
+
+      if (!outcome.isSuccess &&
+          !onlineAllowed &&
+          !onlineAsked &&
+          requestOnlineConsent != null) {
+        onlineAsked = true;
+        final accepted = await requestOnlineConsent();
+        if (accepted) {
+          onlineAllowed = true;
+          outcome = await _service.convert(
+            file: file,
+            target: _target,
+            destinationDir: destinationDir,
+            allowOnline: true,
+          );
+        }
+      }
+
       _outcomes = [..._outcomes, outcome];
 
       if (outcome.isSuccess && outcome.outputPath != null) {

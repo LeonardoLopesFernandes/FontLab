@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import '../../core/constants/app_info.dart';
 import '../../state/destination_controller.dart';
 import '../../state/library_controller.dart';
+import '../../state/online_settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../theme/theme_controller.dart';
 import '../../widgets/glass_card.dart';
@@ -19,6 +20,7 @@ class SettingsScreen extends StatelessWidget {
     final theme = context.watch<ThemeController>();
     final destination = context.watch<DestinationController>();
     final library = context.watch<LibraryController>();
+    final online = context.watch<OnlineSettingsController>();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 10, 20, 130),
@@ -31,7 +33,7 @@ class SettingsScreen extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          'Personalize a aparência e o armazenamento.',
+          'Personalize a aparência, o armazenamento e a conversão.',
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: palette.textSecondary),
@@ -118,6 +120,54 @@ class SettingsScreen extends StatelessWidget {
                     ),
                   ),
                 ],
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 22),
+        const SectionHeader(title: 'Conversão'),
+        GlassCard(
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.cloud_outlined, color: palette.accent, size: 22),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      'Fallback online',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        color: palette.textPrimary,
+                      ),
+                    ),
+                  ),
+                  Switch.adaptive(
+                    value: online.enabled,
+                    onChanged: (value) => _toggleOnline(context, online, value),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Tenta a conversão local primeiro. Se ela não for concluída, '
+                'envia a fonte para fontconverter.org (sujeito à política de '
+                'privacidade do site).',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: palette.textTertiary,
+                  height: 1.4,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                online.enabled
+                    ? 'Ativado: requer internet e aceita até 15 MB por arquivo.'
+                    : 'Desativado: nenhum arquivo sai do dispositivo.',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                  color: online.enabled ? palette.accent : palette.textTertiary,
+                  height: 1.4,
+                ),
               ),
             ],
           ),
@@ -217,6 +267,44 @@ class SettingsScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _toggleOnline(
+    BuildContext context,
+    OnlineSettingsController online,
+    bool value,
+  ) async {
+    if (!value) {
+      await online.setEnabled(false);
+      return;
+    }
+
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Ativar fallback online?'),
+        content: const Text(
+          'A conversão local continua sendo tentada primeiro. Quando ela não '
+          'suportar o formato, a fonte será enviada para fontconverter.org. '
+          'Não envie fontes confidenciais. O site aplica a própria política '
+          'de privacidade (fontconverter.org/privacy).',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ativar'),
+          ),
+        ],
+      ),
+    );
+
+    if (accepted == true) {
+      await online.setEnabled(true);
+    }
   }
 
   Future<void> _chooseFolder(

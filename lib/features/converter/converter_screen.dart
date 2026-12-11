@@ -8,6 +8,7 @@ import '../../state/conversion_controller.dart';
 import '../../state/converter_controller.dart';
 import '../../state/destination_controller.dart';
 import '../../state/library_controller.dart';
+import '../../state/online_settings_controller.dart';
 import '../../theme/app_palette.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/font_file_tile.dart';
@@ -183,6 +184,7 @@ class ConverterScreen extends StatelessWidget {
     final converter = context.read<ConverterController>();
     final destination = context.read<DestinationController>();
     final library = context.read<LibraryController>();
+    final onlineSettings = context.read<OnlineSettingsController>();
     final messenger = ScaffoldMessenger.of(context);
 
     final destinationPath = destination.path;
@@ -199,12 +201,48 @@ class ConverterScreen extends StatelessWidget {
       files: converter.files,
       destinationDir: destinationPath,
       library: library,
+      allowOnline: onlineSettings.enabled,
+      requestOnlineConsent: () =>
+          _requestOnlineConsent(context, onlineSettings),
     );
 
     final summary = conversion.summary;
     if (summary != null) {
       messenger.showSnackBar(SnackBar(content: Text(summary)));
     }
+  }
+
+  Future<bool> _requestOnlineConsent(
+    BuildContext context,
+    OnlineSettingsController online,
+  ) async {
+    if (!context.mounted) return false;
+    final accepted = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Tentar conversão online?'),
+        content: const Text(
+          'A conversão local não foi concluída. O arquivo será enviado para '
+          'fontconverter.org, que aplica a própria política de privacidade. '
+          'Ativar o fallback online?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: const Text('Agora não'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: const Text('Ativar e tentar'),
+          ),
+        ],
+      ),
+    );
+    if (accepted == true) {
+      await online.setEnabled(true);
+      return true;
+    }
+    return false;
   }
 }
 
@@ -378,6 +416,7 @@ class _OutcomeTile extends StatelessWidget {
       ConversionStatus.unsupported => (Icons.science_outlined, palette.warning),
       ConversionStatus.invalid => (Icons.error_outline_rounded, palette.danger),
     };
+    final tileIcon = outcome.usedOnline ? Icons.cloud_done_rounded : icon;
 
     return GlassCard(
       radius: 18,
@@ -385,7 +424,7 @@ class _OutcomeTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color, size: 22),
+          Icon(tileIcon, color: color, size: 22),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -407,6 +446,15 @@ class _OutcomeTile extends StatelessWidget {
                     height: 1.4,
                   ),
                 ),
+                if (outcome.usedOnline) ...[
+                  const SizedBox(height: 3),
+                  Text(
+                    'Processado pelo fontconverter.org',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: palette.textTertiary,
+                    ),
+                  ),
+                ],
                 if (outcome.outputPath != null) ...[
                   const SizedBox(height: 3),
                   Text(
@@ -433,6 +481,7 @@ class _CapabilityNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = context.palette;
+    final online = context.watch<OnlineSettingsController>();
     return GlassCard(
       padding: const EdgeInsets.all(16),
       child: Row(
@@ -456,10 +505,23 @@ class _CapabilityNotice extends StatelessWidget {
                   'TTF → OTF (CFF real) e OTF (CFF) → TTF (curvas cúbicas '
                   'aproximadas por quadráticas) também funcionam, assim como '
                   'TTF/OTF → WOFF2 (Brotli real). A leitura de WOFF2 e o CFF2 '
-                  'variável são reportados como não suportados — nada é '
+                  'variável não são suportados pelo motor local — nada é '
                   'simulado.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: palette.textSecondary,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  online.enabled
+                      ? 'Fallback online ativado: quando a conversão local não '
+                            'for concluída, a fonte é enviada ao '
+                            'fontconverter.org.'
+                      : 'Fallback online desativado: ative em Ajustes para '
+                            'converter WOFF2 e CFF2 pelo fontconverter.org.',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: palette.textTertiary,
                     height: 1.4,
                   ),
                 ),
