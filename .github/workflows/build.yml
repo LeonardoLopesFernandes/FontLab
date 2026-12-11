@@ -2,15 +2,68 @@ name: Build Android APK
 
 on:
   push:
+    branches:
+      - main
     tags:
       - 'v*'
+  pull_request:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  validate:
+    name: Validar engine
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.47.8'
+          channel: 'stable'
+          cache: true
+
+      - name: Flutter pub get
+        run: flutter pub get
+
+      - name: Pré-cache de artefatos
+        run: flutter precache --universal
+
+      - name: Análise estática
+        run: dart analyze
+
+      - name: Self-check do motor
+        run: |
+          flutter_root="$(dirname "$(dirname "$(command -v flutter)")")"
+          material="$flutter_root/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf"
+          fonts=()
+          for font in \
+            /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
+            /usr/share/fonts/truetype/dejavu/DejaVuSerif.ttf \
+            "$material"; do
+            if [ -f "$font" ]; then
+              fonts+=("$font")
+            else
+              echo "::warning::Fonte de teste ausente: $font"
+            fi
+          done
+          if [ "${#fonts[@]}" -eq 0 ]; then
+            echo "::error::Nenhuma fonte de teste encontrada."
+            exit 1
+          fi
+          "$flutter_root/bin/dart" --packages=.dart_tool/package_config.json \
+            tool/engine_check.dart "${fonts[@]}"
+
   build:
+    name: Build APK
+    if: startsWith(github.ref, 'refs/tags/') || github.event_name == 'workflow_dispatch'
+    needs: validate
+    permissions:
+      contents: write
     runs-on: ubuntu-24.04
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk

@@ -6,6 +6,7 @@ import 'package:fontlab/engine/binary/byte_ops.dart';
 import 'package:fontlab/engine/conversion/conversion_result.dart';
 import 'package:fontlab/engine/conversion/font_conversion_engine.dart';
 import 'package:fontlab/engine/sfnt/sfnt_font.dart';
+import 'package:fontlab/engine/truetype/truetype_outlines.dart';
 import 'package:fontlab/engine/woff/woff_codec.dart';
 
 const _magicChecksum = 0xB1B0AFBA;
@@ -119,12 +120,109 @@ void _checkFont(File file) {
         cffFont.numGlyphs == font.numGlyphs,
         'cross-outline TTF→OTF preserva a contagem de glifos',
       );
+      final backToTtf = engine.convert(
+        cross.bytes!,
+        from: FontFormat.otf,
+        to: FontFormat.ttf,
+      );
+      _expect(
+        backToTtf.status == ConversionStatus.success && backToTtf.bytes != null,
+        'cross-outline TTF→OTF→TTF conclui',
+      );
+      if (backToTtf.bytes != null) {
+        final ttfFont = SfntFont.parse(backToTtf.bytes!);
+        _expect(
+          ttfFont.isTrueType && !ttfFont.isCff && ttfFont.validate().isValid,
+          'cross-outline TTF→OTF→TTF gera TrueType válido',
+        );
+        _expect(
+          ttfFont.numGlyphs == font.numGlyphs,
+          'cross-outline TTF→OTF→TTF preserva a contagem de glifos',
+        );
+        try {
+          final outlines = TrueTypeOutlines(ttfFont);
+          var readable = 0;
+          for (var glyph = 0; glyph < ttfFont.numGlyphs; glyph++) {
+            outlines.glyph(glyph);
+            readable++;
+          }
+          _expect(
+            readable == ttfFont.numGlyphs,
+            'cross-outline TTF→OTF→TTF gera glyf/loca legíveis',
+          );
+        } catch (error) {
+          _expect(
+            false,
+            'cross-outline TTF→OTF→TTF gera glyf/loca legíveis: $error',
+          );
+        }
+      }
     }
   } else {
     _expect(
-      cross.status == ConversionStatus.unsupported,
-      'cross-outline OTF→TTF reportado como não suportado (sem simulação)',
+      cross.status == ConversionStatus.success && cross.bytes != null,
+      'cross-outline OTF→TTF conclui',
     );
+    if (cross.bytes != null) {
+      final ttfFont = SfntFont.parse(cross.bytes!);
+      _expect(
+        ttfFont.isTrueType && !ttfFont.isCff && ttfFont.validate().isValid,
+        'cross-outline OTF→TTF gera TrueType válido',
+      );
+      _expect(
+        ttfFont.numGlyphs == font.numGlyphs,
+        'cross-outline OTF→TTF preserva a contagem de glifos',
+      );
+      _expect(
+        readUint32(ttfFont.tables['maxp']!, 0) == 0x00010000,
+        'cross-outline OTF→TTF gera maxp versão 1.0',
+      );
+      try {
+        final outlines = TrueTypeOutlines(ttfFont);
+        var readable = 0;
+        var minX = 0x7FFFFFFF;
+        var minY = 0x7FFFFFFF;
+        var maxX = -0x80000000;
+        var maxY = -0x80000000;
+        for (var glyph = 0; glyph < ttfFont.numGlyphs; glyph++) {
+          final contours = outlines.glyph(glyph);
+          for (final contour in contours) {
+            for (final point in contour.points) {
+              final x = point.x.round();
+              final y = point.y.round();
+              if (x < minX) minX = x;
+              if (y < minY) minY = y;
+              if (x > maxX) maxX = x;
+              if (y > maxY) maxY = y;
+            }
+          }
+          readable++;
+        }
+        _expect(
+          readable == ttfFont.numGlyphs,
+          'cross-outline OTF→TTF gera glyf/loca legíveis',
+        );
+        final head = ttfFont.tables['head']!;
+        _expect(
+          readUint16(head, 36) == (minX & 0xFFFF) &&
+              readUint16(head, 38) == (minY & 0xFFFF) &&
+              readUint16(head, 40) == (maxX & 0xFFFF) &&
+              readUint16(head, 42) == (maxY & 0xFFFF),
+          'cross-outline OTF→TTF atualiza o bbox do head',
+        );
+      } catch (error) {
+        _expect(false, 'cross-outline OTF→TTF gera glyf/loca legíveis: $error');
+      }
+      final roundTrip = engine.convert(
+        cross.bytes!,
+        from: FontFormat.ttf,
+        to: FontFormat.otf,
+      );
+      _expect(
+        roundTrip.status == ConversionStatus.success,
+        'cross-outline OTF→TTF→OTF conclui',
+      );
+    }
   }
 }
 
@@ -153,6 +251,11 @@ void main(List<String> args) {
       stdout.writeln('  ERRO: $error');
       stdout.writeln(stack);
     }
+  }
+
+  if (_checks == 0) {
+    stderr.writeln('Nenhuma fonte de teste encontrada.');
+    exit(1);
   }
 
   stdout.writeln('\n== Resultado: $_checks checagens, $_failures falha(s) ==');

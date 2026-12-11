@@ -453,9 +453,11 @@ class _CapabilityNotice extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   'TTF/OTF → WOFF e WOFF → TTF/OTF (conforme o conteúdo). '
-                  'TTF → OTF (CFF real) e TTF/OTF → WOFF2 (Brotli real) '
-                  'também funcionam. OTF (CFF) → TTF e a leitura de WOFF2 '
-                  'são reportados como não suportados — nada é simulado.',
+                  'TTF → OTF (CFF real) e OTF (CFF) → TTF (curvas cúbicas '
+                  'aproximadas por quadráticas) também funcionam, assim como '
+                  'TTF/OTF → WOFF2 (Brotli real). A leitura de WOFF2 e o CFF2 '
+                  'variável são reportados como não suportados — nada é '
+                  'simulado.',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: palette.textSecondary,
                     height: 1.4,

@@ -4,6 +4,7 @@ import '../../data/models/font_format.dart';
 import '../binary/engine_binary_exception.dart';
 import '../cff/cff_builder.dart';
 import '../sfnt/sfnt_font.dart';
+import '../truetype/ttf_builder.dart';
 import '../woff/woff_codec.dart';
 import '../woff2/woff2_codec.dart';
 import 'conversion_result.dart';
@@ -14,6 +15,7 @@ class FontConversionEngine {
   static const WoffCodec _woff = WoffCodec();
   static const Woff2Codec _woff2 = Woff2Codec();
   static const CffConverter _cff = CffConverter();
+  static const TtfConverter _ttf = TtfConverter();
 
   ConversionResult convert(
     Uint8List input, {
@@ -80,19 +82,49 @@ class FontConversionEngine {
             warnings: warnings,
           );
         case FontFormat.ttf:
-          if (!font.isTrueType) {
-            return ConversionResult.unsupported(
-              'Conversão CFF→TrueType exige reinterpretar os contornos. '
-              'Ainda não implementado; nada foi simulado.',
+          if (font.isTrueType) {
+            final bytes = font.withFlavor(sfntFlavorTrueType).serialize();
+            return ConversionResult.success(
+              bytes: bytes,
+              target: to,
+              source: sourceSummary,
+              output: sourceSummary,
               warnings: warnings,
             );
           }
-          final bytes = font.withFlavor(sfntFlavorTrueType).serialize();
+          if (!font.isCff) {
+            return ConversionResult.unsupported(
+              'A fonte não contém contornos CFF nem TrueType reconhecíveis.',
+              warnings: warnings,
+            );
+          }
+          if (font.tables.containsKey('CFF2')) {
+            return ConversionResult.unsupported(
+              'CFF2 (fonte variável) ainda não é suportado na conversão '
+              'para TTF.',
+              warnings: warnings,
+            );
+          }
+          warnings.add(
+            'As instruções de hinting CFF e a tabela VORG foram descartadas '
+            'na conversão para TrueType.',
+          );
+          final converted = _ttf.convert(font);
+          final convertedValidation = converted.validate();
+          if (!convertedValidation.isValid) {
+            return ConversionResult.invalid(
+              'A fonte TrueType gerada é inválida: '
+              '${convertedValidation.errors.join(' ')}',
+              warnings: warnings,
+            );
+          }
+          final ttfBytes = converted.serialize();
+          final reparsed = SfntFont.parse(ttfBytes);
           return ConversionResult.success(
-            bytes: bytes,
+            bytes: ttfBytes,
             target: to,
             source: sourceSummary,
-            output: sourceSummary,
+            output: FontSummary.fromFont(reparsed),
             warnings: warnings,
           );
         case FontFormat.otf:
